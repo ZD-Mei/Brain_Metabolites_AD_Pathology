@@ -1,0 +1,100 @@
+rm(list = ls())
+library(tidyverse)
+library(data.table)
+library(openxlsx)
+library(sjmisc)
+library(grid)
+library(gridExtra)
+library(missRanger)
+library(RColorBrewer)
+library(ggsci)
+library(scales)
+library(ggrepel)
+
+setwd("workpath")
+select <- dplyr::select
+
+load("data/dat_combine_all.RData")
+re_brain_all <- read.xlsx("results/brain_mets_outcome/brain_mets_outcome.xlsx")
+
+# Volcano plot outcomes -------
+re_brain_all <- re_brain_all %>% 
+  mutate(log10pvalue= -log10(P),
+         labels=case_when(
+           fdr<0.05 ~ Compounds,
+           TRUE ~ NA_character_),
+         significance=case_when(
+           fdr<0.05 & Beta >0 ~ "FDR<0.05&Beta>0",
+           fdr<0.05 & Beta <0 ~ "FDR<0.05&Beta<0",
+           P<0.05 & fdr>=0.05 & Beta >0 ~ "P<0.05&FDR>=0.05&Beta>0",
+           P<0.05 & fdr>=0.05 & Beta <0 ~ "P<0.05&FDR>=0.05&Beta<0",
+           TRUE ~ "Non-significant"),
+         significance_fdr=case_when(
+           fdr<0.05 & Beta >0 ~ "Positive",
+           fdr<0.05 & Beta <0 ~ "Negative",
+           TRUE ~ "Non-significant"),
+  )
+table(re_brain_all$significance)
+re_brain_all$significance <- 
+  factor(re_brain_all$significance,
+         levels = c("FDR<0.05&Beta>0",
+                    "P<0.05&FDR>=0.05&Beta>0",
+                    "FDR<0.05&Beta<0",
+                    "P<0.05&FDR>=0.05&Beta<0",
+                    "Non-significant"))
+table(re_brain_all$outcome)
+
+# (outcome_var <- unique(re_brain_all$outcome))
+(outcome_var <- c("amylsqrt","tangsqrt","cogng_demog_slope"))
+(outcome_label <- c("Amyloid-β","Tau tangles","Cognitive decline"))
+
+scales::show_col(c("#9C0824","#D94602","#26456E","#3482B6","grey"))
+volcano_color <- 
+  c("Positive"="#9C0824",
+    "Negative"="#26456E",
+    "Non-significant"="grey")
+
+i=1
+for (i in seq_along(outcome_var)){
+  dat_vol <- re_brain_all %>% 
+    filter(outcome== outcome_var[i] )
+  (max_abs_value=max(abs(dat_vol$Beta)))
+  (fdr_threshold <- max(dat_vol$P[dat_vol$fdr <= 0.05]))
+  pdf(paste0("figures/volcano_plot/volcano_brain_",outcome_var[i],".pdf"),
+      width = 7,height = 5)
+  p1 <- ggplot(dat_vol,aes(x=Beta,y=log10pvalue))+
+    geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey") +
+    geom_hline(yintercept = -log10(fdr_threshold),
+               linetype = "dashed", color = "blue") +
+    geom_point(aes(color = significance_fdr), alpha = 0.6, size = 3.5)+
+    # scale_color_manual(values = c("#9C0824","#D94602","#26456E","#3482B6","grey")) +
+    scale_color_manual(values = volcano_color) +
+    scale_x_continuous(limits = c(-max_abs_value, max_abs_value))+
+    geom_text_repel(aes(label = labels),
+                    size = 7,
+                    box.padding = unit(0.5, "lines"),
+                    point.padding = unit(0.5, "lines"),
+                    segment.size = 0.2,
+                    segment.color = "black",
+                    max.overlaps = 8,
+                    show.legend = FALSE)+
+    labs(x = "Beta coefficients", y = "-Log10(P)") + #, title = outcome_label[i]
+    theme_bw()+
+    theme(text=element_text(size = 22),
+          axis.title = element_text(size=25),
+          panel.grid = element_blank(),
+          plot.margin = margin(t = 5.5, r = 10, b = 5.5, l = 5.5, unit = "pt"),
+          legend.position = "none",
+          legend.title = element_blank())
+  print(p1)
+  dev.off()
+}
+
+p1_legend <- p1+
+  theme(legend.position = "right")
+p1_legend
+p1_lgd <- ggpubr::get_legend(p1_legend)
+
+pdf("figures/volcano_plot/volcano_outcome_legend.pdf", height = 1,width = 2.5)
+grid.draw(p1_lgd)
+dev.off()
