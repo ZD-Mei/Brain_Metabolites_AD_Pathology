@@ -1,0 +1,1638 @@
+rm(list = ls())
+library(tidyverse)
+library(data.table)
+library(openxlsx)
+library(sjmisc)
+library(ppcor)
+select <- dplyr::select
+
+setwd("workpath")
+
+# current study -------
+re_brain_all <- read.xlsx("results/brain_mets_outcome/brain_mets_outcome.xlsx")
+table(re_brain_all$outcome)
+table(re_brain_all$Class)
+
+## Amy PC all -------
+re_amy_pc <- re_brain_all %>% 
+  filter(outcome=="amylsqrt"&Class=="Glycerophospholipids") %>% 
+  filter(startsWith(Compounds,"PC(")) 
+re_amy_pc
+
+### viz ------
+head(re_amy_pc)
+dat_plot <- re_amy_pc %>%
+  mutate(sig=case_when(
+    fdr<0.05 ~ "#",
+    P<0.05 ~ "*",
+    TRUE ~ ""
+  )) %>% 
+  group_by(carbon, double_bond) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      carbon,
+      carbon + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = double_bond
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$Beta), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = Beta, size = -log10(P)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(
+    data = ~ filter(.x, sig == "#"),
+    aes(label = sig),
+    size = 4,
+    nudge_y = 0,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  geom_text(
+    data = ~ filter(.x, sig == "*"),
+    aes(label = sig),
+    size = 7,
+    nudge_y = -0.15,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,
+    limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(25,44),
+    breaks = seq(min(re_amy_pc$carbon),
+                 max(re_amy_pc$carbon), by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(-0.3,12.3),
+    breaks = seq(min(re_amy_pc$double_bond),
+                 max(re_amy_pc$double_bond), by = 1)
+  ) +
+  labs(
+    title = "PCs and amyloid (Current study)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("figures/carb_double_bond/PC_CurrentStduy_amy.pdf",
+       p, height = 6,width = 8)
+
+## Amy SM all ------
+re_amy_sm <- re_brain_all %>% 
+  filter(outcome=="amylsqrt"&Class=="Sphingolipids") %>%
+  filter(startsWith(Compounds,"SM(")) 
+re_amy_sm
+
+
+### viz ------
+head(re_amy_sm)
+dat_plot <- re_amy_sm %>%
+  mutate(sig=case_when(
+    fdr<0.05 ~ "#",
+    P<0.05 ~ "*",
+    TRUE ~ ""
+  )) %>% 
+  group_by(carbon, double_bond) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      carbon,
+      carbon + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = double_bond
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$Beta), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = Beta, size = -log10(P)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(
+    data = ~ filter(.x, sig == "#"),
+    aes(label = sig),
+    size = 4,
+    nudge_y = 0,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  geom_text(
+    data = ~ filter(.x, sig == "*"),
+    aes(label = sig),
+    size = 7,
+    nudge_y = -0.08,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(30,43),
+    breaks = seq(min(re_amy_sm$carbon),
+                 max(re_amy_sm$carbon), by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(0.8,4.2),
+    breaks = seq(min(re_amy_sm$double_bond),
+                 max(re_amy_sm$double_bond), by = 1)
+  ) +
+  labs(
+    title = "SMs and amyloid (Current study)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("figures/carb_double_bond/SM_CurrentStduy_amy.pdf",
+       p, height = 4,width = 8)
+
+
+## Amy AC all -------
+re_amy_ac <- re_brain_all %>% 
+  filter(outcome=="amylsqrt"&Class=="Acylcarnitines") 
+re_amy_ac
+
+### viz ------
+head(re_amy_ac)
+dat_plot <- re_amy_ac %>%
+  mutate(sig=case_when(
+    fdr<0.05 ~ "#",
+    P<0.05 ~ "*",
+    TRUE ~ ""
+  )) %>% 
+  group_by(carbon, double_bond) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      carbon,
+      carbon + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = double_bond
+  ) %>%
+  ungroup()
+
+unique(dat_plot$subtype)
+shape_values <- setNames(
+  c(21,22,24),
+  unique(na.omit(dat_plot$subtype))
+)
+
+(beta_lim <- max(abs(dat_plot$Beta), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  annotate("rect", xmin = -Inf, xmax = 5.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E9DDC8", alpha = 0.45) +
+  
+  annotate("rect", xmin = 5.5, xmax = 12.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DCEAF1", alpha = 0.45) +
+  
+  annotate("rect", xmin = 12.5, xmax = 20.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E6DFF0", alpha = 0.45) +
+  
+  annotate("rect", xmin = 20.5, xmax = Inf,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DFEBDD", alpha = 0.45) +
+  annotate(
+    "text",
+    x = c(2, 9, 16.5, 24),
+    y = Inf,
+    label = c("Short", "Medium", "Long", "Very long"),
+    vjust = 1.5,
+    size = 3.5,
+    fontface = "bold",
+    color = "grey35"
+  ) +
+  geom_point(aes( fill = Beta, size = -log10(P)), #, shape = subtype
+             shape = 21,color = "grey25",stroke = 0.4,alpha = 0.85) +
+  geom_text(
+    data = ~ filter(.x, sig == "#"),
+    aes(label = sig),
+    size = 4,
+    nudge_y = 0,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  geom_text(
+    data = ~ filter(.x, sig == "*"),
+    aes(label = sig),
+    size = 7,
+    nudge_y = -0.08,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  scale_fill_gradient2(low = "#5A8BC6",mid = "white",high = "#C92F4B",
+                       midpoint = 0, name = expression(beta),
+                       limits = c(-beta_lim, beta_lim)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(limits = c(0,26),breaks = seq(0,26,by = 2)) +
+  scale_y_continuous(limits = c(-0.2,4.5),breaks = seq(0,4,by = 1)) +
+  labs(
+    title = "ACs and amyloid (Current study)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    panel.grid.major = element_line(
+      color = "grey92", linewidth = 0.35
+    ),
+    panel.grid.minor = element_blank(),
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.6),
+    axis.ticks = element_line(linewidth = 0.5),
+    legend.title = element_text(size = 15),
+    legend.text = element_text(size = 13),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70")
+    ),
+    shape = guide_legend(
+      order = 3,
+      override.aes = list(size = 5,fill = "grey80",color = "grey25",
+                          alpha = 1,stroke = 0.6)
+    )
+  )
+p
+
+ggsave("figures/carb_double_bond/AC_CurrentStduy_amy.pdf",
+       p, height = 4,width = 8)
+
+p_lgd <- p+theme(legend.position = "right")
+p_legend <- ggpubr::get_legend(p_lgd)
+
+pdf("figures/carb_double_bond/AC_CurrentStduy_amy_legend.pdf",width = 2,height = 6)
+grid.draw(p_legend)
+dev.off()
+
+## Tau PC all ------
+re_tau_pc <- re_brain_all %>% 
+  filter(outcome=="tangsqrt"&Class=="Glycerophospholipids") %>% 
+  filter(startsWith(Compounds,"PC(")) 
+re_tau_pc
+
+### viz ------
+head(re_tau_pc)
+dat_plot <- re_tau_pc %>%
+  mutate(sig=case_when(
+    fdr<0.05 ~ "#",
+    P<0.05 ~ "*",
+    TRUE ~ ""
+  )) %>% 
+  group_by(carbon, double_bond) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      carbon,
+      carbon + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = double_bond
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$Beta), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = Beta, size = -log10(P)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(
+    data = ~ filter(.x, sig == "#"),
+    aes(label = sig),
+    size = 4,
+    nudge_y = 0,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  geom_text(
+    data = ~ filter(.x, sig == "*"),
+    aes(label = sig),
+    size = 7,
+    nudge_y = -0.15,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(25,44),
+    breaks = seq(min(re_tau_pc$carbon),
+                 max(re_tau_pc$carbon), by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(-0.3,12.3),
+    breaks = seq(min(re_tau_pc$double_bond),
+                 max(re_tau_pc$double_bond), by = 1)
+  ) +
+  labs(
+    title = "PCs and tau tangles (Current study)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("figures/carb_double_bond/PC_CurrentStduy_tau.pdf",
+       p, height = 6,width = 8)
+
+## Tau SM all ------
+re_tau_sm <- re_brain_all %>% 
+  filter(outcome=="tangsqrt"&Class=="Sphingolipids") %>%
+  filter(startsWith(Compounds,"SM(")) 
+re_tau_sm
+
+### viz ------
+head(re_tau_sm)
+dat_plot <- re_tau_sm %>%
+  mutate(sig=case_when(
+    fdr<0.05 ~ "#",
+    P<0.05 ~ "*",
+    TRUE ~ ""
+  )) %>% 
+  group_by(carbon, double_bond) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      carbon,
+      carbon + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = double_bond
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$Beta), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = Beta, size = -log10(P)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(
+    data = ~ filter(.x, sig == "#"),
+    aes(label = sig),
+    size = 4,
+    nudge_y = 0,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  geom_text(
+    data = ~ filter(.x, sig == "*"),
+    aes(label = sig),
+    size = 7,
+    nudge_y = -0.08,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(30,43),
+    breaks = seq(min(re_tau_sm$carbon),
+                 max(re_tau_sm$carbon), by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(0.8,4.2),
+    breaks = seq(min(re_tau_sm$double_bond),
+                 max(re_tau_sm$double_bond), by = 1)
+  ) +
+  labs(
+    title = "SMs and tau tangles (Current study)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("figures/carb_double_bond/SM_CurrentStduy_tau.pdf",
+       p, height = 4,width = 8)
+
+
+## Tau AC all -------
+re_tau_ac <- re_brain_all %>% 
+  filter(outcome=="tangsqrt"&Class=="Acylcarnitines") 
+re_tau_ac
+
+### viz ------
+head(re_tau_ac)
+dat_plot <- re_tau_ac %>%
+  mutate(sig=case_when(
+    fdr<0.05 ~ "#",
+    P<0.05 ~ "*",
+    TRUE ~ ""
+  )) %>% 
+  group_by(carbon, double_bond) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      carbon,
+      carbon + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = double_bond
+  ) %>%
+  ungroup()
+
+unique(dat_plot$subtype)
+shape_values <- setNames(
+  c(21,22,24),
+  unique(na.omit(dat_plot$subtype))
+)
+
+(beta_lim <- max(abs(dat_plot$Beta), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  annotate("rect", xmin = -Inf, xmax = 5.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E9DDC8", alpha = 0.45) +
+  annotate("rect", xmin = 5.5, xmax = 12.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DCEAF1", alpha = 0.45) +
+  annotate("rect", xmin = 12.5, xmax = 20.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E6DFF0", alpha = 0.45) +
+  annotate("rect", xmin = 20.5, xmax = Inf,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DFEBDD", alpha = 0.45) +
+  annotate("text",x = c(2, 9, 16.5, 24),y = Inf,
+           label = c("Short", "Medium", "Long", "Very long"),
+           vjust = 1.5,size = 3.5,fontface = "bold",color = "grey35") +
+  geom_point(
+    aes(fill = Beta,size = -log10(P)), #,shape = subtype
+    shape=21,color = "grey25",stroke = 0.4,alpha = 0.85) +
+  geom_text(
+    data = ~ filter(.x, sig == "#"),
+    aes(label = sig),
+    size = 4,
+    nudge_y = 0,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  geom_text(
+    data = ~ filter(.x, sig == "*"),
+    aes(label = sig),
+    size = 7,
+    nudge_y = -0.08,
+    fontface = "bold",
+    na.rm = TRUE
+  ) +
+  scale_fill_gradient2(
+    low = "#5A8BC6",
+    mid = "white",
+    high = "#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)
+  ) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(limits = c(0,26),breaks = seq(0,26,by = 2)) +
+  scale_y_continuous(limits = c(-0.2,4.5),breaks = seq(0,4,by = 1)) +
+  labs(
+    title = "ACs and tau tangles (Current study)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    panel.grid.major = element_line(
+      color = "grey92", linewidth = 0.35
+    ),
+    panel.grid.minor = element_blank(),
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.6),
+    axis.ticks = element_line(linewidth = 0.5),
+    legend.title = element_text(size = 15),
+    legend.text = element_text(size = 13),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70")),
+    shape = guide_legend(
+      order = 3,
+      override.aes = list(size = 5, fill = "grey70")
+    )
+  )
+p
+ggsave("figures/carb_double_bond/AC_CurrentStduy_tau.pdf",
+       p, height = 4,width = 8)
+
+
+# AD2022 ROSMAP ------
+# amyloid -----
+re_AD2022_amy <- 
+  read.xlsx("External_validation/validation_dataset/ROSMAP_Metabolon.xlsx",
+            sheet = "amyloid")
+head(re_AD2022_amy);dim(re_AD2022_amy) #667
+re_AD2022_amy <- re_AD2022_amy %>% 
+  select(HMDB,
+         name_Metabolon_ROSMAP = name,
+         beta_AD2022_amy=estimate,
+         se_AD2022_amy = std_error,
+         p_AD2022_amy = p_value,
+         fdr_AD2022_amy = adj_p,
+         SUB_PATHWAY)
+
+## PC -----
+re_AD2022_amy_pc <- re_AD2022_amy %>% 
+  filter(SUB_PATHWAY=="Phosphatidylcholine (PC)") 
+dim(re_AD2022_amy_pc)
+
+### viz ------
+head(re_AD2022_amy_pc)
+dat_plot <- re_AD2022_amy_pc %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = Total_DB
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_AD2022_amy), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = beta_AD2022_amy, size = -log10(p_AD2022_amy)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 7, nudge_y= -0.15, 
+            fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)
+    ) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(25,44),
+    breaks = seq(25,44, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(-0.3,12.3),
+    breaks = seq(0,12, by = 1)
+  ) +
+  labs(
+    title = "PCs and amyloid (Batra_2022_ROSMAP)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/PC_AD2022_ROSMAP_amy.pdf",
+       p, height = 6,width = 8)
+
+## SM -----
+re_AD2022_amy_sm <- re_AD2022_amy %>% 
+  filter(SUB_PATHWAY=="Sphingomyelins") 
+
+### viz ------
+head(re_AD2022_amy_sm)
+dat_plot <- re_AD2022_amy_sm %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = Total_DB
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_AD2022_amy), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = beta_AD2022_amy, size = -log10(p_AD2022_amy)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 6, nudge_y= -0.08, 
+            fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(30,43),
+    breaks = seq(30,43, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(0.8,4.2),
+    breaks = seq(1,4, by = 1)
+  ) +
+  labs(
+    title = "SMs and amyloid (Batra_2022_ROSMAP)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/SM_AD2022_ROSMAP_amy.pdf",
+       p, height = 4,width = 8)
+
+## AC -----
+ac_pathways <- 
+  re_AD2022_amy$SUB_PATHWAY[grepl("Acyl Carnitine",re_AD2022_amy$SUB_PATHWAY)]
+ac_pathways
+
+re_AD2022_amy_ac <- re_AD2022_amy %>% 
+  filter(SUB_PATHWAY %in% ac_pathways) 
+dim(re_AD2022_amy_ac)
+re_AD2022_amy_ac$Total_DB <- 
+  ifelse(is.na(re_AD2022_amy_ac$Total_DB),0,re_AD2022_amy_ac$Total_DB)
+
+### viz ------
+head(re_AD2022_amy_ac)
+dat_plot <- re_AD2022_amy_ac %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    Total_C = ifelse(is.na(Total_C),0,Total_C),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = ifelse(is.na(Total_DB),0,Total_DB)
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_AD2022_amy), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  annotate("rect", xmin = -Inf, xmax = 5.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E9DDC8", alpha = 0.45) +
+  annotate("rect", xmin = 5.5, xmax = 12.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DCEAF1", alpha = 0.45) +
+  annotate("rect", xmin = 12.5, xmax = 20.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E6DFF0", alpha = 0.45) +
+  annotate("rect", xmin = 20.5, xmax = Inf,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DFEBDD", alpha = 0.45) +
+  annotate(
+    "text",
+    x = c(2, 9, 16.5, 24),
+    y = Inf,
+    label = c("Short", "Medium", "Long", "Very long"),
+    vjust = 1.5,
+    size = 3.5,
+    fontface = "bold",
+    color = "grey35"
+  ) +
+  geom_point(aes(fill = beta_AD2022_amy, size = -log10(p_AD2022_amy)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 6, nudge_y= -0.08, fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(limits = c(0,26),breaks = seq(0,26,by = 2)) +
+  scale_y_continuous(
+    limits = c(-0.2,4.5),
+    breaks = seq(min(dat_plot$Total_DB,na.rm = T),
+                 max(dat_plot$Total_DB,na.rm = T), by = 1)
+  ) +
+  labs(
+    title = "ACs and amyloid (Batra_2022_ROSMAP)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/AC_AD2022_ROSMAP_amy.pdf",
+       p, height = 4,width = 8)
+
+
+# tau -----
+re_AD2022_tau <- 
+  read.xlsx("External_validation/validation_dataset/ROSMAP_Metabolon.xlsx",
+            sheet = "tangles")
+head(re_AD2022_tau);dim(re_AD2022_tau)
+re_AD2022_tau <- re_AD2022_tau %>% 
+  select(HMDB,
+         name_Metabolon_ROSMAP = name,
+         beta_AD2022_tau = estimate,
+         se_AD2022_tau = std_error,
+         p_AD2022_tau = p_value,
+         fdr_AD2022_tau = adj_p,
+         SUB_PATHWAY)
+
+## PC -----
+re_AD2022_tau_pc <- re_AD2022_tau %>% 
+  filter(SUB_PATHWAY=="Phosphatidylcholine (PC)") 
+dim(re_AD2022_tau_pc)
+
+### viz ------
+head(re_AD2022_tau_pc)
+dat_plot <- re_AD2022_tau_pc %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = Total_DB
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_AD2022_tau), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = beta_AD2022_tau, size = -log10(p_AD2022_tau)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 8, nudge_y= -0.15, 
+            fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(25,44),
+    breaks = seq(25,44, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(-0.3,12.3),
+    breaks = seq(0,12, by = 1)
+  ) +
+  labs(
+    title = "PCs and tau tangles (Batra_2022_ROSMAP)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/PC_AD2022_ROSMAP_tau.pdf",
+       p, height = 6,width = 8)
+
+## SM -----
+re_AD2022_tau_sm <- re_AD2022_tau %>% 
+  filter(SUB_PATHWAY=="Sphingomyelins") 
+dim(re_AD2022_tau_sm)
+
+### viz ------
+head(re_AD2022_tau_sm)
+dat_plot <- re_AD2022_tau_sm %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = Total_DB
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_AD2022_tau), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = beta_AD2022_tau, size = -log10(p_AD2022_tau)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 6, nudge_y= -0.08, fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(30,43),
+    breaks = seq(30,43, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(0.8,4.2),
+    breaks = seq(1,4, by = 1)
+  ) +
+  labs(
+    title = "SMs and tau tangles (Batra_2022_ROSMAP)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/SM_AD2022_ROSMAP_tau.pdf",
+       p, height = 4,width = 8)
+
+## AC -----
+ac_pathways <- 
+  re_AD2022_tau$SUB_PATHWAY[grepl("Acyl Carnitine",re_AD2022_tau$SUB_PATHWAY)]
+ac_pathways
+
+re_AD2022_tau_ac <- re_AD2022_tau %>% 
+  filter(SUB_PATHWAY %in% ac_pathways) 
+dim(re_AD2022_tau_ac)
+
+re_AD2022_tau_ac_sig <- re_AD2022_tau_ac %>% 
+  filter(p_AD2022_tau<0.05)
+dim(re_AD2022_tau_ac_sig)
+
+### viz ------
+head(re_AD2022_tau_ac)
+dat_plot <- re_AD2022_tau_ac %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    Total_C = ifelse(is.na(Total_C),0,Total_C),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = ifelse(is.na(Total_DB),0,Total_DB)
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_AD2022_tau), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  annotate("rect", xmin = -Inf, xmax = 5.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E9DDC8", alpha = 0.45) +
+  
+  annotate("rect", xmin = 5.5, xmax = 12.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DCEAF1", alpha = 0.45) +
+  
+  annotate("rect", xmin = 12.5, xmax = 20.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E6DFF0", alpha = 0.45) +
+  
+  annotate("rect", xmin = 20.5, xmax = Inf,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DFEBDD", alpha = 0.45) +
+  annotate(
+    "text",
+    x = c(2, 9, 16.5, 24),
+    y = Inf,
+    label = c("Short", "Medium", "Long", "Very long"),
+    vjust = 1.5,
+    size = 3.5,
+    fontface = "bold",
+    color = "grey35"
+  ) +
+  geom_point(aes(fill = beta_AD2022_tau, size = -log10(p_AD2022_tau)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 6, nudge_y= -0.08,
+            fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(0,26),
+    breaks = seq(0, 26, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(-0.2,4.5),
+    breaks = seq(min(re_AD2022_tau_ac$Total_DB,na.rm = T),
+                 max(re_AD2022_tau_ac$Total_DB,na.rm = T), by = 1)
+  ) +
+  labs(
+    title = "ACs and tau tangles (Batra_2022_ROSMAP)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/AC_AD2022_ROSMAP_tau.pdf",
+       p, height = 4,width = 8)
+
+
+# AD2024 Mayo temporal-----
+re_AD2024_mayo <-
+  read.xlsx("External_validation/validation_dataset/AD_2024_Mayo_Clinic.xlsx",
+            sheet = "stable_4")
+head(re_AD2024_mayo);dim(re_AD2024_mayo) 
+re_AD2024_mayo <- re_AD2024_mayo %>% 
+  select(HMDB,
+         name_Metabolon_Mayo = name,
+         beta_AD2024_mayo=estimate_model1,
+         se_AD2024_mayo = std_error_model1,
+         p_AD2024_mayo = p_value_model1,
+         SUB_PATHWAY
+  )
+
+## PC -----
+re_AD2024_mayo_pc <- re_AD2024_mayo %>% 
+  filter(SUB_PATHWAY=="Phosphatidylcholine (PC)") 
+dim(re_AD2024_mayo_pc)
+re_AD2024_mayo_pc
+
+re_AD2024_mayo_pc_sig <- re_AD2024_mayo_pc %>% 
+  filter(p_AD2024_mayo<0.05)
+dim(re_AD2024_mayo_pc_sig)
+
+### viz ------
+head(re_AD2024_mayo_pc)
+dat_plot <- re_AD2024_mayo_pc %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = Total_DB
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_AD2024_mayo), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = beta_AD2024_mayo, size = -log10(p_AD2024_mayo)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 8, nudge_y= -0.15, 
+            fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(25,44),
+    breaks = seq(25,44, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(-0.3,12.3),
+    breaks = seq(0,12, by = 1)
+  ) +
+  labs(
+    title = "PCs and AD (Batra_2024_Mayo)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/PC_AD2024_mayo.pdf",
+       p, height = 6,width = 8)
+
+## SM -----
+re_AD2024_mayo_sm <- re_AD2024_mayo %>% 
+  filter(SUB_PATHWAY=="Sphingomyelins") 
+dim(re_AD2024_mayo_sm)
+
+### viz ------
+dat_plot <- re_AD2024_mayo_sm %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = Total_DB
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_AD2024_mayo), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = beta_AD2024_mayo, size = -log10(p_AD2024_mayo)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 6, nudge_y= -0.08, fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(30,43),
+    breaks = seq(30,43, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(0.8,4.2),
+    breaks = seq(1,4, by = 1)
+  ) +
+  labs(
+    title = "SMs and AD (Batra_2024_Mayo)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/SM_AD2024_mayo.pdf",
+       p, height = 4,width = 8)
+
+
+## AC -----
+ac_pathways <- 
+  re_AD2024_mayo$SUB_PATHWAY[grepl("Acyl Carnitine",re_AD2024_mayo$SUB_PATHWAY)]
+ac_pathways
+re_AD2024_mayo_ac <- re_AD2024_mayo %>% 
+  filter(SUB_PATHWAY %in% ac_pathways) 
+dim(re_AD2024_mayo_ac)
+
+### viz ------
+dat_plot <- re_AD2024_mayo_ac %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    Total_C = ifelse(is.na(Total_C),0,Total_C),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = ifelse(is.na(Total_DB),0,Total_DB)
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_AD2024_mayo), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  annotate("rect", xmin = -Inf, xmax = 5.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E9DDC8", alpha = 0.45) +
+  
+  annotate("rect", xmin = 5.5, xmax = 12.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DCEAF1", alpha = 0.45) +
+  
+  annotate("rect", xmin = 12.5, xmax = 20.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E6DFF0", alpha = 0.45) +
+  
+  annotate("rect", xmin = 20.5, xmax = Inf,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DFEBDD", alpha = 0.45) +
+  annotate(
+    "text",
+    x = c(2, 9, 16.5, 24),
+    y = Inf,
+    label = c("Short", "Medium", "Long", "Very long"),
+    vjust = 1.5,
+    size = 3.5,
+    fontface = "bold",
+    color = "grey35"
+  ) +
+  geom_point(aes(fill = beta_AD2024_mayo, size = -log10(p_AD2024_mayo)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 6, nudge_y= -0.08, 
+            fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(0,26),
+    breaks = seq(0,26, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(-0.2,4.5),
+    breaks = seq(0,
+                 max(re_AD2024_mayo_ac$Total_DB,na.rm = T), by = 1)
+  ) +
+  labs(
+    title = "ACs and AD (Batra_2024_Mayo)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/AC_AD2024_mayo.pdf",
+       p, height = 4,width = 8)
+
+
+# PBio2024 Knight-----
+re_PBio2024_knight <- 
+  read.xlsx("External_validation/validation_dataset/Knight_Metabolon.xlsx",
+            sheet = "ADvsCO",startRow = 3)
+head(re_PBio2024_knight);dim(re_PBio2024_knight) 
+
+re_PBio2024_knight <- re_PBio2024_knight 
+  select(HMDB,
+         name_Metabolon_knight = Metabolome,
+         beta_PBio2024_knight=Effect,
+         p_PBio2024_knight = PValue,
+         fdr_PBio2024_knight = Adjusted.Pvalue,
+         SUB_PATHWAY = Subpathway)
+
+## PC -----
+re_PBio2024_knight_pc <- re_PBio2024_knight %>% 
+  filter(SUB_PATHWAY=="Phosphatidylcholine (PC)") 
+dim(re_PBio2024_knight_pc)
+
+### viz ------
+dat_plot <- re_PBio2024_knight_pc %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = Total_DB
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_PBio2024_knight), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = beta_PBio2024_knight, size = -log10(p_PBio2024_knight)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 8, nudge_y= -0.15, 
+            fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(25,44),
+    breaks = seq(25,44, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(-0.3,12.3),
+    breaks = seq(0,12, by = 1)
+  ) +
+  labs(
+    title = "PCs and AD (Eteleeb_2024_Knight)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/PC_PBio2024_knight.pdf",
+       p, height = 6,width = 8)
+
+## SM -----
+re_PBio2024_knight_sm <- re_PBio2024_knight %>% 
+  filter(SUB_PATHWAY=="Sphingomyelins") 
+dim(re_PBio2024_knight_sm)
+
+### viz ------
+dat_plot <- re_PBio2024_knight_sm %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = Total_DB
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_PBio2024_knight), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  geom_point(aes(fill = beta_PBio2024_knight, size = -log10(p_PBio2024_knight)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 6, nudge_y= -0.08, 
+            fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(30,43),
+    breaks = seq(30,43, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(0.8,4.2),
+    breaks = seq(1,4, by = 1)
+  ) +
+  labs(
+    title = "SMs and AD (Eteleeb_2024_Knight)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/SM_PBio2024_knight.pdf",
+       p, height = 4,width = 8)
+
+
+## AC -----
+ac_pathways <- 
+  re_PBio2024_knight$SUB_PATHWAY[grepl("Acyl Carnitine",re_PBio2024_knight$SUB_PATHWAY)]
+ac_pathways
+re_PBio2024_knight_ac <- re_PBio2024_knight %>% 
+  filter(SUB_PATHWAY %in% ac_pathways) 
+dim(re_PBio2024_knight_ac)
+
+### viz ------
+dat_plot <- re_PBio2024_knight_ac %>%
+  group_by(Total_C, Total_DB) %>%
+  mutate(
+    n_dup = n(),
+    dup_id = row_number(),
+    Total_C = ifelse(is.na(Total_C),0,Total_C),
+    x_plot = ifelse(
+      n_dup == 1,
+      Total_C,
+      Total_C + seq(-0.18, 0.18, length.out = n_dup)
+    ),
+    y_plot = ifelse(is.na(Total_DB),0,Total_DB)
+  ) %>%
+  ungroup()
+
+(beta_lim <- max(abs(dat_plot$beta_PBio2024_knight), na.rm = TRUE))
+p <- ggplot(dat_plot, aes(x = x_plot, y = y_plot)) +
+  annotate("rect", xmin = -Inf, xmax = 5.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E9DDC8", alpha = 0.45) +
+  
+  annotate("rect", xmin = 5.5, xmax = 12.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DCEAF1", alpha = 0.45) +
+  
+  annotate("rect", xmin = 12.5, xmax = 20.5,
+           ymin = -Inf, ymax = Inf,
+           fill = "#E6DFF0", alpha = 0.45) +
+  
+  annotate("rect", xmin = 20.5, xmax = Inf,
+           ymin = -Inf, ymax = Inf,
+           fill = "#DFEBDD", alpha = 0.45) +
+  annotate(
+    "text",
+    x = c(2, 9, 16.5, 24),
+    y = Inf,
+    label = c("Short", "Medium", "Long", "Very long"),
+    vjust = 1.5,
+    size = 3.5,
+    fontface = "bold",
+    color = "grey35"
+  ) +
+  geom_point(aes(fill = beta_PBio2024_knight, size = -log10(p_PBio2024_knight)),
+             shape = 21, color = "grey25", stroke = 0.4, alpha = 0.8) +
+  geom_text(aes(label = sig), size = 6, nudge_y= -0.08, 
+            fontface = "bold", na.rm = TRUE) +
+  scale_fill_gradient2(
+    low="#5A8BC6",mid="white",high="#C92F4B",
+    midpoint = 0,limits = c(-beta_lim, beta_lim),
+    name = expression(beta)) +
+  scale_size_continuous(
+    range = c(3, 12),
+    breaks = scales::breaks_pretty(n = 4),
+    name = expression(-log[10](italic(P)))
+  ) +
+  scale_x_continuous(
+    limits = c(0,26),
+    breaks = seq(0,26, by = 2)
+  ) +
+  scale_y_continuous(
+    limits = c(-0.2,4.5),
+    breaks = seq(0,
+                 max(re_PBio2024_knight_ac$Total_DB,na.rm = T), by = 1)
+  ) +
+  labs(
+    title = "ACs and AD (Eteleeb_2024_Knight)",
+    x = "Total acyl-chain carbons",
+    y = "Total double bonds"
+  ) +
+  theme_bw(base_size = 15) +
+  theme(
+    axis.title = element_text(size = 18),
+    axis.text = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.8),
+    axis.ticks = element_line(linewidth = 0.6),
+    legend.title = element_text(size = 17),
+    legend.text = element_text(size = 15),
+    legend.position = "right"
+  ) +
+  guides(
+    fill = guide_colorbar(order = 1),
+    size = guide_legend(
+      order = 2,
+      override.aes = list(shape = 21,fill = "grey70"))
+  )
+p
+ggsave("External_validation/bubble_plot_pathway/AC_PBio2024_knight.pdf",
+       p, height = 4,width = 8)
+
