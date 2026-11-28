@@ -12,7 +12,6 @@ library(qqman)
 
 setwd("workpath")
 
-
 load("data/dat_combine_all.RData")
 head(brain_targeted_info)
 
