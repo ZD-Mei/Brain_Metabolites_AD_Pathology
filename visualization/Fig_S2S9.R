@@ -15,13 +15,10 @@ library(scales)
 library(ggrepel)
 library(paletteer)
 
-
 setwd("workpath")
 select <- dplyr::select
 
 load("data/dat_combine_all.RData")
-
-
 # Fig S2 -----
 (colnames(dat_brain))
 
@@ -80,7 +77,7 @@ cor_df <- as.data.frame(cor_mat) %>%
 head(cor_df[,1:5])
 write.xlsx(cor_df,"results/basic_info/correlations_brain_mets.xlsx")
 
-# Fig. S5 -----
+# Fig. S9 -----
 (colnames(dat_serum))
 df_serum <- dat_serum[,c(1,255:524)] %>% 
   column_to_rownames(var = "projid")
