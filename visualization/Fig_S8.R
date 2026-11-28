@@ -5,22 +5,12 @@ library(openxlsx)
 library(sjmisc)
 library(grid)
 library(gridExtra)
-library(missRanger)
-library(pheatmap)
-library(RColorBrewer)
-library(ComplexUpset)
 library(RColorBrewer)
 library(ggsci)
 library(scales)
 library(ggrepel)
-library(nnet)
-library(MASS)
-library(CMAverse)
-library(paletteer)
-
 
 setwd("workpath")
-
 select <- dplyr::select
 
 int <- function(x){
