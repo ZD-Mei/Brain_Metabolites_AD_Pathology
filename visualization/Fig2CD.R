@@ -16,102 +16,20 @@ library(scales)
 library(ggrepel)
 
 
-
 setwd("workpath")
 select <- dplyr::select
 
 load("data/dat_combine_all.RData")
 re_brain_all <- read.xlsx("results/brain_mets_outcome/brain_mets_outcome.xlsx")
 
-# Volcano plot outcomes -------
-re_brain_all <- re_brain_all %>% 
-  mutate(log10pvalue= -log10(P),
-         labels=case_when(
-           fdr<0.05 ~ Compounds,
-           TRUE ~ NA_character_),
-         significance=case_when(
-           fdr<0.05 & Beta >0 ~ "FDR<0.05&Beta>0",
-           fdr<0.05 & Beta <0 ~ "FDR<0.05&Beta<0",
-           P<0.05 & fdr>=0.05 & Beta >0 ~ "P<0.05&FDR>=0.05&Beta>0",
-           P<0.05 & fdr>=0.05 & Beta <0 ~ "P<0.05&FDR>=0.05&Beta<0",
-           TRUE ~ "Non-significant"),
-         significance_fdr=case_when(
-           fdr<0.05 & Beta >0 ~ "Positive",
-           fdr<0.05 & Beta <0 ~ "Negative",
-           TRUE ~ "Non-significant"),
-  )
-table(re_brain_all$significance)
-re_brain_all$significance <- 
-  factor(re_brain_all$significance,
-         levels = c("FDR<0.05&Beta>0",
-                    "P<0.05&FDR>=0.05&Beta>0",
-                    "FDR<0.05&Beta<0",
-                    "P<0.05&FDR>=0.05&Beta<0",
-                    "Non-significant"))
-table(re_brain_all$outcome)
-
-(outcome_var <- c("amylsqrt","tangsqrt"))
-(outcome_label <- c("Amyloid-β burden","Tau tangle density"))
-
-scales::show_col(c("#9C0824","#D94602","#26456E","#3482B6","grey"))
-volcano_color <- 
-  c("Positive"="#9C0824",
-    "Negative"="#26456E",
-    "Non-significant"="grey")
-
-i=1
-for (i in seq_along(outcome_var)){
-  dat_vol <- re_brain_all %>% 
-    filter(outcome== outcome_var[i] )
-  (max_abs_value=max(abs(dat_vol$Beta)))
-  (fdr_threshold <- max(dat_vol$P[dat_vol$fdr <= 0.05]))
-  pdf(paste0("figures/volcano_plot/volcano_brain_",outcome_var[i],".pdf"),
-      width = 7,height = 5)
-  p1 <- ggplot(dat_vol,aes(x=Beta,y=log10pvalue))+
-    geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey") +
-    geom_hline(yintercept = -log10(fdr_threshold),
-               linetype = "dashed", color = "blue") +
-    geom_point(aes(color = significance_fdr), alpha = 0.6, size = 3.5)+
-    scale_color_manual(values = volcano_color) +
-    scale_x_continuous(limits = c(-max_abs_value, max_abs_value))+
-    geom_text_repel(aes(label = labels),
-                    size = 7,
-                    box.padding = unit(0.5, "lines"),
-                    point.padding = unit(0.5, "lines"),
-                    segment.size = 0.2,
-                    segment.color = "black",
-                    max.overlaps = 8,
-                    show.legend = FALSE)+
-    labs(x = "Beta coefficients", y = "-Log10(P)") + 
-    theme_bw()+
-    theme(text=element_text(size = 22),
-          axis.title = element_text(size=25),
-          panel.grid = element_blank(),
-          plot.margin = margin(t = 5.5, r = 10, b = 5.5, l = 5.5, unit = "pt"),
-          legend.position = "none",
-          legend.title = element_blank())
-  print(p1)
-  dev.off()
-}
-
-p1_legend <- p1+
-  theme(legend.position = "right")
-p1_legend
-
-p1_lgd <- ggpubr::get_legend(p1_legend)
-
-pdf("figures/volcano_plot/volcano_outcome_legend.pdf", height = 1,width = 2.5)
-grid.draw(p1_lgd)
-dev.off()
-
 # Results filter ------
-outcome1 <- c("tangsqrt","amylsqrt") 
+outcome1 <- c("tangsqrt","amylsqrt") # ,"cogng_demog_slope"
 head(re_brain_all);dim(re_brain_all)
-length(unique(re_brain_all$com_id)) 
+length(unique(re_brain_all$com_id)) #177
 re_brain_sig <- re_brain_all %>% 
   filter(outcome %in% outcome1) %>%
   filter(fdr<0.05)
-length(unique(re_brain_sig$com_id)) 
+length(unique(re_brain_sig$com_id)) # 63
 table(re_brain_sig$Class)
 write.xlsx(re_brain_sig,
            "results/brain_mets_outcome/ad_pathology_sig_metabolites.xlsx")
@@ -141,14 +59,27 @@ re_brain_cog <- re_brain_ad_met %>%
   filter(outcome=="cogng_demog_slope")
 table(re_brain_cog$fdr<0.05)
 
+# External validation ------
+re_rep <- 
+  read.xlsx("external_validation/external_validation_sig_metabolites.xlsx")
+head(re_rep);dim(re_rep) # 64
+re_rep <- re_rep %>% 
+  filter(name_Metabolon_ROSMAP!="glucose" | is.na(name_Metabolon_ROSMAP)) %>% 
+  select(com_id,tier_AnyOutcome_external,tier_AnyOutcome_ROSMAP,tier_AnyOutcome_all) %>% 
+  rename(Independent_replication = tier_AnyOutcome_external,
+         ROSMAP_replication = tier_AnyOutcome_ROSMAP,
+         Overall_replication = tier_AnyOutcome_all)
+
+table(re_rep$Independent_replication)
+table(re_rep$ROSMAP_replication)
+table(re_rep$Overall_replication)
 
 # ComplexHeatmap vertical ------
-library(circlize)
 dat_beta <- re_brain_ad_met %>% 
   select(Compounds,outcome,Beta) %>% 
   pivot_wider(values_from = Beta,names_from = outcome) %>% 
-  column_to_rownames(var = "Compounds") 
-head(dat_beta);dim(dat_beta) 
+  column_to_rownames(var = "Compounds") #%>%  rotate_df(.)
+head(dat_beta);dim(dat_beta) # 3/63
 
 summary(dat_beta$amylsqrt)
 summary(dat_beta$tangsqrt)
@@ -157,7 +88,7 @@ summary(dat_beta$cogng_demog_slope)
 dat_p <- re_brain_ad_met %>% 
   select("Compounds","outcome","fdr") %>% 
   pivot_wider(values_from = fdr,names_from = outcome) %>% 
-  column_to_rownames(var = "Compounds") 
+  column_to_rownames(var = "Compounds") #%>% rotate_df(.)
 head(dat_p);dim(dat_p) # 3/63
 
 dat_sig <- re_brain_ad_met %>% 
@@ -168,22 +99,32 @@ dat_sig <- re_brain_ad_met %>%
   )) %>% 
   select("Compounds","outcome","sig.sign") %>% 
   pivot_wider(values_from = sig.sign,names_from = outcome) %>% 
-  column_to_rownames(var = "Compounds") 
+  column_to_rownames(var = "Compounds") #%>% rotate_df(.)
 head(dat_sig);dim(dat_sig)
-
 
 cbind(colnames(dat_beta),colnames(dat_p))
 cbind(rownames(dat_beta),rownames(dat_p))
-
-table(abs(dat_beta)>0.3)
 
 sig_mets_info <- brain_targeted_info %>% 
   filter(com_id %in% unique(re_brain_sig$com_id))
 identical(rownames(dat_beta),sig_mets_info$Compounds) # T
 
+sig_mets_info <- sig_mets_info %>% 
+  left_join(re_rep,by="com_id")
+
 (col_pal=pal_nejm("default",alpha=0.8)(8))
 scales::show_col(col_pal)
+
+validation_col <- c(
+  "Successful replication" = "#238B45",
+  "Directional consistent" = "#A1D99B",
+  "Inconsistent evidence"  = "#E67E22",
+  "No external dataset"    = "#E5E5E5"
+)
+
 class_anno = rowAnnotation(
+  Independent_replication = sig_mets_info$Independent_replication,
+  ROSMAP_replication = sig_mets_info$ROSMAP_replication,
   Class=sig_mets_info$Class,
   col = list(Class = c("Acylcarnitines" = col_pal[1],
                        "Aminoacids" = col_pal[2],
@@ -192,11 +133,17 @@ class_anno = rowAnnotation(
                        "Glycerophospholipids" = col_pal[5],
                        "Sphingolipids" = col_pal[6],
                        # "Cholesterol Esters" = col_pal[7],
-                       "Sugars" = col_pal[8])),
+                       "Sugars" = col_pal[8]),
+             Independent_replication = validation_col,
+             ROSMAP_replication = validation_col),
+  simple_anno_size_adjust = TRUE,
+  annotation_width = unit(c(8, 8, 8), "mm"),
+  gap = unit(c(1,2),"mm"),
   annotation_name_gp = gpar(fontsize=18),
   annotation_name_rot = 45)
 draw(class_anno)
 
+table(abs(dat_beta)>0.3)
 red_blue <- rev(brewer.pal(n=11,name="RdBu"))
 breaklist <- seq(-0.3,0.3,by=0.001)
 col_pals = colorRampPalette(red_blue)(length(breaklist))
@@ -234,7 +181,7 @@ ht1 = Heatmap(dat_beta1,name = "Beta for AD Pathology",
               clustering_method_columns = "ward.D2",
               width = ncol(dat_beta1) * cell_size * 3,
               height = nrow(dat_beta1) * cell_size * 1.2,
-              column_labels = c("Amyloid-β","Tau tangles"),
+              column_labels = c("Amyloid-β\nburden","Tau tangle\ndensity"),
               row_names_gp = gpar(fontsize=18),
               column_names_gp = gpar(fontsize=20),
               cell_fun = function(j, i, x, y, width, height, fill) {
@@ -259,6 +206,8 @@ ht2 = Heatmap(dat_beta2,name = "Beta for Cognitive decline",
               row_names_gp = gpar(fontsize=18),
               column_names_gp = gpar(fontsize=20),
               cell_fun = function(j, i, x, y, width, height, fill) {
+                # row_id <- row_order(ht2)[i]
+                # col_id <- column_order(ht2)[j]
                 if (dat_sig2[i,j] == "#") {
                   grid.text("#",x,y,
                             gp=gpar(fontsize = 15,col="black"))
@@ -276,6 +225,9 @@ ht_list
 pdf("figures/heatmap_cognitive_ad_pathology_vertical.pdf",
     width = 6,height = 20)
 draw(ht_list,
+     # row_dend_side = "right",
+     # clustering_method_rows = "complete",
+     # padding = unit(c(0.5,1.8,0.2,0.5),"cm"), # bottom, left, top, right
      show_heatmap_legend = FALSE)
 dev.off()
 
@@ -301,6 +253,15 @@ Class = c("Acylcarnitines" = col_pal[1],
           # "Cholesterol Esters" = col_pal[7],
           "Sugars" = col_pal[8])
 
+validation_legend <- Legend(
+  title = "Validation evidence",
+  at = names(validation_col),
+  title_gp = gpar(fontsize = 8, fontface = "bold"),
+  labels_gp = gpar(col = "black", fontsize = 7),
+  legend_gp = gpar(fill = validation_col),
+  title_position = "topleft"
+)
+
 class_legend <- Legend(
   title = "Class",
   at = names(Class),
@@ -308,7 +269,8 @@ class_legend <- Legend(
   labels_gp = gpar(col="black",fontsize=7),
   legend_gp = gpar(fill = Class))
 
-lgd_list <- packLegend(lgd1, lgd2, class_legend, direction = "vertical")
+lgd_list <- packLegend(lgd1, lgd2, class_legend, validation_legend,
+                       direction = "vertical")
 
 pdf("figures/heatmap_cognitive_ad_pathology_legend.pdf",
     width = 2,height = 5)
@@ -316,8 +278,6 @@ draw(lgd_list)
 dev.off()
 
 # ComplexUpset ------
-library(ComplexUpset)
-
 amyloid <- re_brain_ad_met %>% 
   filter(outcome=="amylsqrt"&fdr<0.05) %>% pull(com_id)
 tau <- re_brain_ad_met %>% 
@@ -329,20 +289,21 @@ df <- tibble(
   metabolite = all_met,
   `Amyloid-β`= as.integer(all_met %in% amyloid),
   `Tau tangles`  = as.integer(all_met %in% tau),
-  `Cogntive decline` = as.integer(all_met %in% cog)
+  `Cognitive decline` = as.integer(all_met %in% cog)
 )
 head(df)
+# write.xlsx(df,"results/protein_motor_components_for_upset.xlsx")
 
 set_colors <- c(
   `Amyloid-β` = "#CF7B6B",
   `Tau tangles` = "#6C9FC3",
-  `Cogntive decline` = "#86AAA3"
+  `Cognitive decline` = "#86AAA3"
 )
 
 p_upset <- 
   ComplexUpset::upset(
   df,
-  intersect = c("Amyloid-β", "Tau tangles", "Cogntive decline"),
+  intersect = c("Amyloid-β", "Tau tangles", "Cognitive decline"),
   sort_intersections_by = "degree",
   # sort_intersections = "ascending",
   sort_sets = "ascending",
@@ -359,7 +320,7 @@ p_upset <-
   queries = list(
     upset_query(set = "Amyloid-β", fill = "#CF7B6B"),
     upset_query(set = "Tau tangles", fill = "#6C9FC3"), 
-    upset_query(set = "Cogntive decline", fill = "#86AAA3") 
+    upset_query(set = "Cognitive decline", fill = "#86AAA3")
   ),
   themes = upset_modify_themes(
     list(
@@ -394,4 +355,3 @@ print(p_upset)
 pdf("figures/upset_amyloid_tau_cog.pdf",height = 4,width = 7)
 print(p_upset)
 dev.off()
-
