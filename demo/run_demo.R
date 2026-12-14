@@ -15,7 +15,7 @@
 #   Rscript demo/simulate_demo_data.R
 #   Rscript demo/run_demo.R
 # Results are written to demo/results/ and can be compared with
-# demo/results/.
+# demo/expected_outpout/.
 # =============================================================================
 
 t0 <- Sys.time()
